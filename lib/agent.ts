@@ -1,4 +1,5 @@
 import { DurableAgent } from "@workflow/ai/agent";
+import type { TelemetrySettings } from "ai";
 
 import type { SkillMetadata } from "@/lib/skills";
 import { buildSkillsPrompt } from "@/lib/skills";
@@ -78,7 +79,14 @@ export const createAgent = (
     .filter(Boolean)
     .join("\n\n");
 
+  const experimentalTelemetry = {
+    isEnabled: process.env.AGENTPOND_ENABLED === "true",
+    recordInputs: true,
+    recordOutputs: true,
+  } satisfies TelemetrySettings;
+
   return new DurableAgent({
+    experimental_telemetry: experimentalTelemetry,
     model: "anthropic/claude-sonnet-4.6",
     system,
     tools: {

@@ -97,11 +97,29 @@ Add the following environment variables to your Vercel project:
 | Variable                     | Description                                                            |
 | ---------------------------- | ---------------------------------------------------------------------- |
 | `ANTHROPIC_API_KEY`          | API key for Claude                                                     |
+| `AGENTPOND_ENABLED`          | (Optional) Set to `true` to export AI traces to private Vercel Blob    |
 | `GITHUB_APP_ID`              | The ID of your GitHub App                                              |
 | `GITHUB_APP_INSTALLATION_ID` | The installation ID for your repository                                |
 | `GITHUB_APP_PRIVATE_KEY`     | The private key generated for your GitHub App (with `\n` for newlines) |
 | `GITHUB_APP_WEBHOOK_SECRET`  | The webhook secret you configured                                      |
 | `REDIS_URL`                  | (Optional) Redis URL for persistent state, falls back to in-memory     |
+
+### Optional AgentPond tracing
+
+OpenReview can export AI SDK traces to a private Vercel Blob store through AgentPond. Initialize the Vercel setup, create a private Blob store with its system environment variables enabled, and then set `AGENTPOND_ENABLED=true` in the environments where tracing should run:
+
+```bash
+npx agentpond@0.6.0 init --platform vercel
+```
+
+The telemetry settings explicitly record inputs and outputs. This can include prompts, PR diffs, repository content, tool data, and generated review comments. A private Blob store restricts access but does not redact these values; review the [Vercel AI SDK telemetry privacy controls](https://ai-sdk.dev/docs/ai-sdk-core/telemetry) before enabling tracing.
+
+To cache and inspect the resulting traces locally:
+
+```bash
+npx agentpond@0.6.0 sync
+npx agentpond@0.6.0 traces list --limit 10
+```
 
 ### 4. Install the GitHub App
 
