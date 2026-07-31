@@ -9,24 +9,10 @@ import { start } from "workflow/api";
 
 import { env } from "@/lib/env";
 import { botWorkflow } from "@/workflow";
-import type { ThreadMessage, WorkflowParams } from "@/workflow";
+import type { WorkflowParams } from "@/workflow";
 
 import { getAppInfo, getInstallationOctokit } from "./github";
-
-const collectMessages = async (
-  thread: Thread<unknown, unknown>
-): Promise<ThreadMessage[]> => {
-  const messages: ThreadMessage[] = [];
-
-  for await (const msg of thread.allMessages) {
-    messages.push({
-      content: msg.text,
-      role: msg.author.isMe ? "assistant" : "user",
-    });
-  }
-
-  return messages;
-};
+import { buildReviewDispatch, canRequestReview } from "./review-request";
 
 interface ThreadState {
   baseBranch: string;
@@ -42,14 +28,9 @@ const state = env.REDIS_URL
 let botInstance: Chat | null = null;
 
 const handleMention = async (thread: Thread, message: Message) => {
-  await thread.adapter.addReaction(thread.id, message.id, emoji.eyes);
-
-  const messages = await collectMessages(thread);
   const raw = message.raw as GitHubRawMessage;
-
   const repoFullName = raw.repository.full_name;
   const { prNumber } = raw;
-
   const octokit = await getInstallationOctokit();
   const [owner, repo] = repoFullName.split("/");
 
@@ -59,6 +40,21 @@ const handleMention = async (thread: Thread, message: Message) => {
     repo,
   });
 
+  const { data: access } =
+    await octokit.rest.repos.getCollaboratorPermissionLevel({
+      owner,
+      repo,
+      username: raw.comment.user.login,
+    });
+  if (!canRequestReview(access.permission)) {
+    await thread.post(
+      `@${raw.comment.user.login} Write access to this repository is required to request a review.`
+    );
+    return;
+  }
+
+  await thread.adapter.addReaction(thread.id, message.id, emoji.eyes);
+
   await thread.setState({
     baseBranch: pr.base.ref,
     prBranch: pr.head.ref,
@@ -66,13 +62,23 @@ const handleMention = async (thread: Thread, message: Message) => {
     repoFullName,
   } satisfies ThreadState);
 
+  const dispatch = buildReviewDispatch({
+    actorLogin: raw.comment.user.login,
+    baseRef: pr.base.ref,
+    baseSha: pr.base.sha,
+    headRef: pr.head.ref,
+    headSha: pr.head.sha,
+    instruction: message.text,
+    pullRequestBody: pr.body,
+    pullRequestNumber: prNumber,
+    pullRequestTitle: pr.title,
+    repoFullName,
+    triggerCommentId: raw.comment.id,
+  });
+
   await start(botWorkflow, [
     {
-      baseBranch: pr.base.ref,
-      messages,
-      prBranch: pr.head.ref,
-      prNumber,
-      repoFullName,
+      dispatch,
       threadId: thread.id,
     } satisfies WorkflowParams,
   ]);
@@ -118,38 +124,6 @@ const initBot = async (): Promise<Chat> => {
     }
 
     await handleMention(thread, message);
-  });
-
-  botInstance.onReaction([emoji.thumbs_up, emoji.heart], async (event) => {
-    if (!event.added || !event.message?.author.isMe) {
-      return;
-    }
-
-    const threadState = (await event.thread.state) as ThreadState | null;
-
-    if (!threadState) {
-      return;
-    }
-
-    const messages = await collectMessages(event.thread);
-
-    await start(botWorkflow, [
-      {
-        ...threadState,
-        messages,
-        threadId: event.thread.id,
-      } satisfies WorkflowParams,
-    ]);
-  });
-
-  botInstance.onReaction([emoji.thumbs_down, emoji.confused], async (event) => {
-    if (!event.added || !event.message?.author.isMe) {
-      return;
-    }
-
-    await event.thread.post(
-      `${emoji.eyes} Got it, skipping that. Mention me with feedback if you'd like a different approach.`
-    );
   });
 
   return botInstance;
