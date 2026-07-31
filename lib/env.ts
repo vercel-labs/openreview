@@ -8,6 +8,7 @@ export const env = createEnv({
     GITHUB_APP_INSTALLATION_ID: z.coerce.number().int().positive().optional(),
     GITHUB_APP_PRIVATE_KEY: z.string().min(1).optional(),
     GITHUB_APP_WEBHOOK_SECRET: z.string().min(1).optional(),
+    IMPEL_CONTROL_PLANE_URL: z.url().optional(),
     REDIS_URL: z.string().url().optional(),
   },
   skipValidation: Boolean(process.env.SKIP_ENV_VALIDATION),
