@@ -16,6 +16,7 @@ An open-source, self-hosted AI code review bot. Deploy to Vercel, connect a GitH
 - **Durable workflows** — Built on [Vercel Workflow](https://vercel.com/docs/workflow) for reliable, resumable execution
 - **Extensible skills** — Ships with built-in review [skills](https://skills.sh) and supports custom skills via `.agents/skills/`
 - **Powered by Claude** — Uses Claude Sonnet 4.6 via the [AI SDK](https://sdk.vercel.ai) for high-quality code analysis
+- **Bring your own gateway** — Defaults to the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), or points at any OpenAI-compatible endpoint with two environment variables
 - **Simple route handler** — Easily define route handlers using [Next.js Route Handlers](https://nextjs.org/docs/app/building-your-application/routing/route-handlers) for custom API endpoints and webhooks
 
 ## How it works
@@ -97,6 +98,9 @@ Add the following environment variables to your Vercel project:
 | Variable                     | Description                                                            |
 | ---------------------------- | ---------------------------------------------------------------------- |
 | `ANTHROPIC_API_KEY`          | API key for Claude                                                     |
+| `MODEL`                      | (Optional) Model id, defaults to `anthropic/claude-sonnet-4.6`         |
+| `MODEL_BASE_URL`             | (Optional) OpenAI-compatible endpoint to route model calls through     |
+| `MODEL_API_KEY`              | (Optional) API key for `MODEL_BASE_URL`                                |
 | `GITHUB_APP_ID`              | The ID of your GitHub App                                              |
 | `GITHUB_APP_INSTALLATION_ID` | The installation ID for your repository                                |
 | `GITHUB_APP_PRIVATE_KEY`     | The private key generated for your GitHub App (with `\n` for newlines) |
@@ -118,6 +122,38 @@ Install the GitHub App on the repositories you want OpenReview to monitor. Once 
 ```
 
 **Reactions**: React with 👍 or ❤️ on an OpenReview comment to approve and apply its suggestions. React with 👎 or 😕 to skip.
+
+## Model configuration
+
+`MODEL` sets which model reviews the code. It defaults to
+`anthropic/claude-sonnet-4.6` and takes any id the configured gateway
+understands.
+
+By default that model string is resolved through the
+[Vercel AI Gateway](https://vercel.com/docs/ai-gateway). Setting
+`MODEL_BASE_URL` instead routes every call through an OpenAI-compatible
+`/chat/completions` endpoint — a hosted gateway such as
+[LLMTR](https://llmtr.com), [OpenRouter](https://openrouter.ai) or
+[Groq](https://groq.com), or a local [vLLM](https://docs.vllm.ai) or
+[Ollama](https://ollama.com) server:
+
+```bash
+MODEL_BASE_URL=https://llmtr.com/v1
+MODEL_API_KEY=...
+MODEL=zai/glm-5.3
+```
+
+`MODEL_API_KEY` is optional, so endpoints that need no authentication (a local
+server, for example) work by setting `MODEL_BASE_URL` alone.
+
+Because a review can spend a large number of tokens exploring a repository,
+self-hosted deployments may prefer a cheaper model than the default. Gateways
+differ in what they offer here — LLMTR, for instance, carries a free tier and
+the GLM family (`zai/glm-5.3` at $1.26/M input, $3.96/M output) alongside the
+frontier models, and hosts part of its catalog in Türkiye for data residency.
+
+Routing lives in `lib/model.ts`; the agent only asks for a model through
+`resolveModel()` and is unaware of which gateway answered.
 
 ## Skills
 
@@ -166,6 +202,7 @@ The agent sees only skill names and descriptions in its system prompt. When a re
 - [AI SDK](https://sdk.vercel.ai) — AI model integration
 - [Chat SDK](https://www.npmjs.com/package/chat) — GitHub webhook handling
 - [Octokit](https://github.com/octokit/octokit.js) — GitHub API client
+- [AI SDK OpenAI-compatible provider](https://ai-sdk.dev/providers/openai-compatible-providers) — Optional custom gateway support
 
 ## Development
 
