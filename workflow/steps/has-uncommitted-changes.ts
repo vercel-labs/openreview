@@ -18,15 +18,23 @@ export const hasUncommittedChanges = async (
     );
   }
 
+  // commitAndPush stages the working tree with git add -A. An edit already in
+  // the index is invisible to a plain git diff.
   const diffResult = await sandbox
-    .runCommand("git", ["diff", "--name-only"])
+    .runCommand("git", ["diff", "--quiet", "HEAD", "--"])
     .catch((error: unknown) => {
       throw new Error(
         `[hasUncommittedChanges] Failed to check git diff: ${parseError(error)}`
       );
     });
 
-  const diffOutput = await diffResult.stdout();
-
-  return Boolean(diffOutput.trim());
+  if (diffResult.exitCode === 0) {
+    return false;
+  }
+  if (diffResult.exitCode === 1) {
+    return true;
+  }
+  throw new Error(
+    `[hasUncommittedChanges] git diff failed with exit code ${diffResult.exitCode}`
+  );
 };
